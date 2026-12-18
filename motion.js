@@ -131,25 +131,42 @@
   // =========================================================================
   const marqueeWraps = Array.from(document.querySelectorAll('.marquee-track-wrap'));
   const marqueeState = marqueeWraps.map((wrap, idx) => {
-    const track = wrap.querySelector('.marquee-track');
-    if (track && !wrap.dataset.cloned) {
-      const clone = track.cloneNode(true);
-      clone.setAttribute('aria-hidden', 'true');
-      wrap.appendChild(clone);
-      wrap.dataset.cloned = 'true';
-    }
+    const baseTrack = wrap.querySelector('.marquee-track');
     const dir = idx % 2 === 0 ? -1 : 1;
     let hovered = false;
     wrap.addEventListener('mouseenter', () => { hovered = true; });
     wrap.addEventListener('mouseleave', () => { hovered = false; });
     return {
       wrap,
-      tracks: Array.from(wrap.querySelectorAll('.marquee-track')),
+      baseTrack,
+      tracks: baseTrack ? [baseTrack] : [],
       dir,
       offset: idx % 2 === 0 ? 0 : -50,
       isHovered: () => hovered,
     };
   });
+
+  function syncMarqueeClones() {
+    const viewportW = window.innerWidth || 1280;
+    marqueeState.forEach((m) => {
+      if (!m.baseTrack) return;
+      const trackWidth = m.baseTrack.getBoundingClientRect().width;
+      if (!trackWidth) return;
+      const needed = Math.max(2, Math.ceil(viewportW / trackWidth) + 1);
+      while (m.tracks.length < needed) {
+        const clone = m.baseTrack.cloneNode(true);
+        clone.setAttribute('aria-hidden', 'true');
+        m.wrap.appendChild(clone);
+        m.tracks.push(clone);
+      }
+    });
+  }
+
+  syncMarqueeClones();
+  window.addEventListener('resize', syncMarqueeClones, { passive: true });
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(syncMarqueeClones);
+  }
 
   let lastScrollY = window.scrollY || 0;
   let smoothProgress = 0;
@@ -164,6 +181,10 @@
   function updateCardParallax() {
     if (prefersReducedMotion) return;
     const cards = document.querySelectorAll('.image-card');
+    if (window.innerWidth < 640) {
+      cards.forEach((card) => card.style.setProperty('--scroll-y', '0px'));
+      return;
+    }
     const vh = window.innerHeight || 800;
 
     cards.forEach((card, i) => {
